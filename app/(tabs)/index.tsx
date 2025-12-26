@@ -1,98 +1,138 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { useRouter } from "expo-router";
+import { useCallback, useState } from "react";
+import {
+	ActivityIndicator,
+	FlatList,
+	Image,
+	RefreshControl,
+	ScrollView,
+	Text,
+	View,
+} from "react-native";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import MovieCard from "@/components/MovieCard";
+import SearchBar from "@/components/SearchBar";
+import TrendingMovies from "@/components/TrendingMovies";
+import { icons } from "@/constants/icons";
+import { images } from "@/constants/images";
+import { fetchMovies } from "@/services/api";
+import { getTrendingMovies } from "@/services/appwrite";
+import useFetch from "@/services/useFetch";
 
-export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+export default function Index() {
+	const router = useRouter();
+	const [refreshing, setRefreshing] = useState(false);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
-  );
+	const fetchLatest = useCallback(() => fetchMovies({ query: "" }), []);
+	const fetchTrending = useCallback(() => getTrendingMovies(), []);
+
+	const {
+		data: movies,
+		loading,
+		error,
+		refetch: refetchLatest,
+	} = useFetch(fetchLatest);
+
+	const {
+		data: trendingMovies,
+		loading: trendingLoading,
+		error: trendingError,
+		refetch: refetchTrending,
+	} = useFetch(fetchTrending);
+
+	const onRefresh = async () => {
+		setRefreshing(true);
+		await Promise.all([refetchLatest(), refetchTrending()]);
+		setRefreshing(false);
+	};
+
+	const isLoading = loading || trendingLoading;
+	const isError = error || trendingError;
+
+	return (
+		<View className="flex-1 bg-primary">
+			<Image
+				source={images.bg}
+				className="absolute w-full z-0"
+			/>
+
+			<ScrollView
+				className="flex-1 px-5"
+				showsVerticalScrollIndicator={false}
+				refreshControl={
+					<RefreshControl
+						refreshing={refreshing}
+						onRefresh={onRefresh}
+						tintColor="#fff"
+					/>
+				}
+				contentContainerStyle={{
+					paddingBottom: 40,
+				}}>
+				<Image
+					source={icons.logo}
+					className="w-12 h-10 mt-20 mb-5 mx-auto"
+				/>
+
+				{isLoading ? (
+					<ActivityIndicator
+						size="large"
+						color="#fff"
+						className="mt-10"
+					/>
+				) : isError ? (
+					<Text className="text-white text-center mt-10">
+						{error?.message || trendingError?.message}
+					</Text>
+				) : (
+					<View>
+						<SearchBar
+							onPress={() => router.push("/search")}
+							placeholder="Search a movie"
+						/>
+
+						{trendingMovies?.length > 0 && (
+							<View className="mt-10">
+								<Text className="text-lg text-white font-bold mb-3">
+									Trending Movies
+								</Text>
+
+								<FlatList
+									data={trendingMovies}
+									keyExtractor={(item) => item.movie_id}
+									renderItem={({ item, index }) => (
+										<TrendingMovies
+											movie={item}
+											index={index}
+										/>
+									)}
+									horizontal
+									showsHorizontalScrollIndicator={false}
+									ItemSeparatorComponent={() => (
+										<View className="w-4" />
+									)}
+								/>
+							</View>
+						)}
+
+						<Text className="text-lg text-white font-bold mt-8 mb-3">
+							Latest Movies
+						</Text>
+
+						<FlatList
+							data={movies}
+							keyExtractor={(item) => item.id.toString()}
+							renderItem={({ item }) => <MovieCard {...item} />}
+							numColumns={3}
+							scrollEnabled={false}
+							columnWrapperStyle={{
+								gap: 20,
+								marginBottom: 15,
+							}}
+						/>
+					</View>
+				)}
+			</ScrollView>
+		</View>
+	);
 }
-
-const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
-});
